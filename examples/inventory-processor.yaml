@@ -1,0 +1,20 @@
+# Inventory Processing Service
+apiVersion: demo.crossplane.io/v1alpha1
+kind: MessageProcessor
+metadata:
+  name: inventory-processor
+  namespace: default
+spec:
+  parameters:
+    serviceName: inventory-processor
+    processingType: inventory
+    region: us-east-2
+    replicas: 2
+    resources:
+      cpu: "250m"
+      memory: "512Mi"
+    queueConfig:
+      messageRetentionPeriod: 172800  # 2 days
+      visibilityTimeout: 30
+      enableDLQ: true
+      maxReceiveCount: 3

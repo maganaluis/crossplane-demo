@@ -1,0 +1,32 @@
+# Crossplane Composition Functions
+# These are required for the pipeline mode compositions
+
+---
+# Patch and Transform Function - Most common function for resource composition
+# Latest stable version as of 2024
+apiVersion: pkg.crossplane.io/v1beta1
+kind: Function
+metadata:
+  name: function-patch-and-transform
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/function-patch-and-transform:v0.8.0
+
+---
+# Go Templating Function - For advanced templating scenarios
+# Latest stable version as of 2024
+apiVersion: pkg.crossplane.io/v1beta1
+kind: Function
+metadata:
+  name: function-go-templating
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/function-go-templating:v0.10.0
+
+---
+# Auto Ready Function - Automatically detects when resources are ready
+# Latest stable version as of 2024
+apiVersion: pkg.crossplane.io/v1beta1
+kind: Function
+metadata:
+  name: function-auto-ready
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/function-auto-ready:v0.5.0
