@@ -1,0 +1,26 @@
+apiVersion: demo.io/v1alpha1
+kind: MessageProcessorApp
+metadata:
+  name: order-processor-app
+spec:
+  parameters:
+    serviceName: order-processor
+    infrastructureRef: order-processor-infra  # References the infrastructure claim
+    namespace: default
+    deployment:
+      image: "861565817324.dkr.ecr.us-east-2.amazonaws.com/order-processor-repo:latest"
+      replicas: 2
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+        limits:
+          cpu: "500m"
+          memory: "512Mi"
+      healthCheck:
+        enabled: true
+    appConfig:
+      processingType: "order"
+      logLevel: "INFO"
+      batchSize: 10
+      pollingInterval: 5

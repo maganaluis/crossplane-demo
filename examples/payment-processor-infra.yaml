@@ -1,0 +1,22 @@
+apiVersion: demo.io/v1alpha1
+kind: MessageProcessorInfra
+metadata:
+  name: payment-processor-infra
+spec:
+  parameters:
+    serviceName: payment-processor
+    region: us-east-2
+    queueConfig:
+      visibilityTimeout: 60  # Longer for payment processing
+      messageRetentionPeriod: 604800  # 7 days for audit
+      receiveWaitTime: 20
+      maxReceiveCount: 5  # More retries for critical payments
+    ecrConfig:
+      imageMutability: IMMUTABLE  # Immutable for payment service
+      scanOnPush: true
+      lifecyclePolicyMaxImages: 20  # Keep more images for rollback
+    tags:
+      managed-by: crossplane
+      environment: demo
+      service-type: payment-processing
+      compliance: pci

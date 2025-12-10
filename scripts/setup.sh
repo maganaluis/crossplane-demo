@@ -98,9 +98,9 @@ install_functions() {
     echo "Waiting for functions to be ready..."
 
     # Wait for each function
-    kubectl wait --for=condition=ready function/function-patch-and-transform --timeout=10s || true
-    kubectl wait --for=condition=ready function/function-go-templating --timeout=10s || true
-    kubectl wait --for=condition=ready function/function-auto-ready --timeout=10s || true
+    kubectl wait --for=condition=ready function/function-patch-and-transform --timeout=5s || true
+    kubectl wait --for=condition=ready function/function-go-templating --timeout=5s || true
+    kubectl wait --for=condition=ready function/function-auto-ready --timeout=5s || true
 
     echo "✅ Composition functions installed"
 
@@ -144,11 +144,13 @@ apply_compositions() {
     echo ""
     echo "Applying Crossplane compositions..."
 
-    # Apply the XRD
-    kubectl apply -f compositions/definition.yaml
+    # Apply infrastructure compositions
+    kubectl apply -f compositions/infrastructure-definition.yaml
+    kubectl apply -f compositions/infrastructure-composition.yaml
 
-    # Apply the composition with pipeline mode
-    kubectl apply -f compositions/composition.yaml
+    # Apply application compositions
+    kubectl apply -f compositions/application-definition.yaml
+    kubectl apply -f compositions/application-composition.yaml
 
     echo "✅ Compositions applied"
 
@@ -256,15 +258,19 @@ main() {
     echo "  • Auto-ready detection"
     echo ""
     echo "Next steps:"
-    echo "1. Deploy a service:"
-    echo "   kubectl apply -f examples/order-processor.yaml"
+    echo "1. Deploy infrastructure:"
+    echo "   kubectl apply -f examples/order-processor-infra.yaml"
     echo ""
-    echo "2. Check the status:"
-    echo "   kubectl get messageprocessors"
+    echo "2. Wait for infrastructure to be ready:"
+    echo "   kubectl get messageprocessorinfra"
     echo "   kubectl get managed"
     echo ""
-    echo "3. View composition pipeline:"
-    echo "   kubectl describe composition xmessageprocessors.aws.demo.crossplane.io"
+    echo "3. Deploy application:"
+    echo "   kubectl apply -f examples/order-processor-app.yaml"
+    echo ""
+    echo "4. Check the status:"
+    echo "   kubectl get messageprocessorapp"
+    echo "   kubectl get deployments"
     echo ""
     echo "To deploy all example services:"
     echo "   kubectl apply -f examples/"

@@ -1,0 +1,21 @@
+apiVersion: demo.io/v1alpha1
+kind: MessageProcessorInfra
+metadata:
+  name: order-processor-infra
+spec:
+  parameters:
+    serviceName: order-processor
+    region: us-east-2
+    queueConfig:
+      visibilityTimeout: 30
+      messageRetentionPeriod: 345600  # 4 days
+      receiveWaitTime: 10
+      maxReceiveCount: 3
+    ecrConfig:
+      imageMutability: MUTABLE
+      scanOnPush: true
+      lifecyclePolicyMaxImages: 10
+    tags:
+      managed-by: crossplane
+      environment: demo
+      service-type: order-processing

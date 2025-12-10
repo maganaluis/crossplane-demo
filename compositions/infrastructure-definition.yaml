@@ -1,0 +1,115 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: CompositeResourceDefinition
+metadata:
+  name: xmessageprocessorinfras.demo.io
+spec:
+  group: demo.io
+  names:
+    kind: XMessageProcessorInfra
+    plural: xmessageprocessorinfras
+    categories:
+      - crossplane
+      - infrastructure
+  claimNames:
+    kind: MessageProcessorInfra
+    plural: messageprocessorinfras
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              parameters:
+                type: object
+                properties:
+                  serviceName:
+                    type: string
+                    description: "Name of the service (e.g., order-processor, payment-processor)"
+                  region:
+                    type: string
+                    description: "AWS region for resources"
+                    default: "us-east-2"
+                  queueConfig:
+                    type: object
+                    properties:
+                      visibilityTimeout:
+                        type: integer
+                        description: "Visibility timeout in seconds"
+                        default: 30
+                      messageRetentionPeriod:
+                        type: integer
+                        description: "Message retention period in seconds"
+                        default: 345600
+                      receiveWaitTime:
+                        type: integer
+                        description: "Long polling wait time"
+                        default: 10
+                      maxReceiveCount:
+                        type: integer
+                        description: "Max receive count before sending to DLQ"
+                        default: 3
+                    default: {}
+                  ecrConfig:
+                    type: object
+                    properties:
+                      imageMutability:
+                        type: string
+                        description: "MUTABLE or IMMUTABLE"
+                        default: "MUTABLE"
+                      scanOnPush:
+                        type: boolean
+                        description: "Enable vulnerability scanning"
+                        default: true
+                      lifecyclePolicyMaxImages:
+                        type: integer
+                        description: "Maximum number of images to retain"
+                        default: 10
+                    default: {}
+                  tags:
+                    type: object
+                    description: "Common tags to apply to all resources"
+                    additionalProperties:
+                      type: string
+                    default:
+                      managed-by: "crossplane"
+                      environment: "demo"
+                required:
+                  - serviceName
+            required:
+              - parameters
+          status:
+            type: object
+            properties:
+              outputs:
+                type: object
+                description: "Outputs from created infrastructure"
+                properties:
+                  queueUrl:
+                    type: string
+                    description: "URL of the created SQS queue"
+                  queueArn:
+                    type: string
+                    description: "ARN of the created SQS queue"
+                  dlqUrl:
+                    type: string
+                    description: "URL of the created DLQ"
+                  dlqArn:
+                    type: string
+                    description: "ARN of the created DLQ"
+                  ecrRepositoryUri:
+                    type: string
+                    description: "URI of the ECR repository"
+                  ecrRepositoryArn:
+                    type: string
+                    description: "ARN of the ECR repository"
+                  iamRoleArn:
+                    type: string
+                    description: "ARN of the IAM role"
+                  iamPolicyArn:
+                    type: string
+                    description: "ARN of the IAM policy"

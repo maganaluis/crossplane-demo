@@ -1,0 +1,306 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xmessageprocessorinfras.aws.demo.io
+spec:
+  compositeTypeRef:
+    apiVersion: demo.io/v1alpha1
+    kind: XMessageProcessorInfra
+  
+  mode: Pipeline
+  pipeline:
+  - step: patch-and-transform
+    functionRef:
+      name: function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      
+      # SQS Main Queue
+      - name: sqs-queue
+        base:
+          apiVersion: sqs.aws.upbound.io/v1beta1
+          kind: Queue
+          spec:
+            forProvider:
+              region: us-east-2
+              visibilityTimeoutSeconds: 30
+              messageRetentionSeconds: 345600
+              receiveWaitTimeSeconds: 10
+              tags:
+                managed-by: crossplane
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-queue"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: spec.forProvider.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-queue"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.queueConfig.visibilityTimeout
+          toFieldPath: spec.forProvider.visibilityTimeoutSeconds
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.queueConfig.messageRetentionPeriod
+          toFieldPath: spec.forProvider.messageRetentionSeconds
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.queueConfig.receiveWaitTime
+          toFieldPath: spec.forProvider.receiveWaitTimeSeconds
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.tags
+          toFieldPath: spec.forProvider.tags
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.url
+          toFieldPath: status.outputs.queueUrl
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.outputs.queueArn
+
+      # SQS Dead Letter Queue
+      - name: sqs-dlq
+        base:
+          apiVersion: sqs.aws.upbound.io/v1beta1
+          kind: Queue
+          spec:
+            forProvider:
+              region: us-east-2
+              messageRetentionSeconds: 1209600  # 14 days
+              tags:
+                managed-by: crossplane
+                type: dlq
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-dlq"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: spec.forProvider.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-dlq"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.region
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.url
+          toFieldPath: status.outputs.dlqUrl
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.outputs.dlqArn
+
+      # ECR Repository
+      - name: ecr-repository
+        base:
+          apiVersion: ecr.aws.upbound.io/v1beta1
+          kind: Repository
+          spec:
+            forProvider:
+              region: us-east-2
+              imageScanningConfiguration:
+                - scanOnPush: true
+              imageTagMutability: MUTABLE
+              tags:
+                managed-by: crossplane
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-repo"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.ecrConfig.imageMutability
+          toFieldPath: spec.forProvider.imageTagMutability
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.ecrConfig.scanOnPush
+          toFieldPath: spec.forProvider.imageScanningConfiguration[0].scanOnPush
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.tags
+          toFieldPath: spec.forProvider.tags
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.repositoryUri
+          toFieldPath: status.outputs.ecrRepositoryUri
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.outputs.ecrRepositoryArn
+
+      # ECR Lifecycle Policy
+      - name: ecr-lifecycle-policy
+        base:
+          apiVersion: ecr.aws.upbound.io/v1beta1
+          kind: LifecyclePolicy
+          spec:
+            forProvider:
+              region: us-east-2
+              policy: |
+                {
+                  "rules": [
+                    {
+                      "rulePriority": 1,
+                      "description": "Keep last N images",
+                      "selection": {
+                        "tagStatus": "any",
+                        "countType": "imageCountMoreThan",
+                        "countNumber": 10
+                      },
+                      "action": {
+                        "type": "expire"
+                      }
+                    }
+                  ]
+                }
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-lifecycle"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: spec.forProvider.repositoryRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-repo"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.region
+
+      # IAM Policy for SQS and ECR access
+      - name: iam-policy
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: Policy
+          spec:
+            forProvider:
+              policy: |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [
+                    {
+                      "Effect": "Allow",
+                      "Action": [
+                        "sqs:ReceiveMessage",
+                        "sqs:DeleteMessage",
+                        "sqs:GetQueueAttributes",
+                        "sqs:SendMessage"
+                      ],
+                      "Resource": "*"
+                    },
+                    {
+                      "Effect": "Allow",
+                      "Action": [
+                        "ecr:GetDownloadUrlForLayer",
+                        "ecr:BatchGetImage",
+                        "ecr:BatchCheckLayerAvailability",
+                        "ecr:GetAuthorizationToken"
+                      ],
+                      "Resource": "*"
+                    }
+                  ]
+                }
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-policy"
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.outputs.iamPolicyArn
+
+      # IAM Role for Service Account (IRSA)
+      - name: iam-role
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: Role
+          spec:
+            forProvider:
+              assumeRolePolicy: |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [
+                    {
+                      "Effect": "Allow",
+                      "Principal": {
+                        "Federated": "arn:aws:iam::AWS_ACCOUNT_ID:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/OIDC_ID"
+                      },
+                      "Action": "sts:AssumeRoleWithWebIdentity",
+                      "Condition": {
+                        "StringEquals": {
+                          "oidc.eks.us-east-1.amazonaws.com/id/OIDC_ID:sub": "system:serviceaccount:default:SERVICE_NAME",
+                          "oidc.eks.us-east-1.amazonaws.com/id/OIDC_ID:aud": "sts.amazonaws.com"
+                        }
+                      }
+                    }
+                  ]
+                }
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-role"
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.outputs.iamRoleArn
+
+      # Role Policy Attachment
+      - name: role-policy-attachment
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: RolePolicyAttachment
+          spec:
+            forProvider:
+              policyArnSelector:
+                matchControllerRef: true
+              roleSelector:
+                matchControllerRef: true
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.serviceName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-attachment"
+
+  - step: auto-ready
+    functionRef:
+      name: function-auto-ready

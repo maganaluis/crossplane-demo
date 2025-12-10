@@ -2,7 +2,7 @@
 
 ## Overview
 
-This demo showcases how Crossplane compositions can dramatically simplify deploying multiple instances of similar services, eliminating the need for duplicate Helm charts, Terraform modules, and Kubernetes manifests.
+This demo showcases how Crossplane v2 compositions with a two-composition pattern (infrastructure and application) can dramatically simplify deploying multiple instances of similar services, eliminating the need for duplicate Helm charts, Terraform modules, and Kubernetes manifests.
 
 ## The Problem We're Solving
 
@@ -11,36 +11,44 @@ Traditional approach requires teams to:
 - Write duplicate Terraform modules for AWS resources
 - Manage complex CI/CD pipelines for each service
 - Handle configuration drift across similar services
+- Redeploy infrastructure with every application change
 
 ## The Crossplane Solution
 
-With Crossplane compositions, we:
-- Define the service pattern once
-- Deploy multiple instances with simple claims
+With Crossplane's two-composition pattern, we:
+- Separate infrastructure from application concerns
+- Define each pattern once, reuse everywhere
+- Deploy infrastructure independently from applications
 - Ensure consistency across all services
 - Reduce maintenance overhead by 80%
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────┐
-│           Service Claim (YAML)              │
-│         (e.g., order-processor)             │
-└─────────────────┬───────────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────────┐
-│        Crossplane Composition               │
-│    (Defines the complete pattern)           │
-└─────────────────┬───────────────────────────┘
-                  │
-                  ▼
-        ┌─────────┴─────────┬─────────┬────────┐
-        ▼                   ▼         ▼        ▼
-   ┌─────────┐      ┌──────────┐ ┌──────┐ ┌──────────┐
-   │   SQS   │      │   ECR    │ │  IAM │ │    K8s   │
-   │  Queue  │      │   Repo   │ │ Role │ │  Deploy  │
-   └─────────┘      └──────────┘ └──────┘ └──────────┘
+┌─────────────────────────────────────────────────────────┐
+│                    Platform Team                         │
+│  ┌──────────────────┐        ┌──────────────────┐      │
+│  │  Infrastructure  │        │   Application    │      │
+│  │   Composition    │        │   Composition    │      │
+│  └────────┬─────────┘        └────────┬─────────┘      │
+└───────────┼─────────────────────────────┼───────────────┘
+            │                             │
+            ▼                             ▼
+┌─────────────────────────────────────────────────────────┐
+│                    Developer Team                        │
+│  ┌──────────────────┐        ┌──────────────────┐      │
+│  │  Order Infra     │◄───────┤   Order App      │      │
+│  │     Claim        │  refs  │      Claim       │      │
+│  └────────┬─────────┘        └──────────────────┘      │
+└───────────┼──────────────────────────────────────────────┘
+            │
+            ▼
+   ┌────────┴────────┬──────────┬──────────┬──────────┐
+   ▼                 ▼          ▼          ▼          ▼
+┌──────┐       ┌──────────┐ ┌──────┐ ┌──────────┐ ┌──────┐
+│ SQS  │       │   ECR    │ │  IAM │ │    K8s   │ │ Svc  │
+│Queue │       │   Repo   │ │ Role │ │  Deploy  │ │      │
+└──────┘       └──────────┘ └──────┘ └──────────┘ └──────┘
 ```
 
 ## Prerequisites
@@ -77,22 +85,36 @@ The script will:
 ### 2. Deploy Your First Service
 
 ```bash
-# Deploy the order processor service
-kubectl apply -f examples/order-processor.yaml
+# Step 1: Deploy infrastructure
+kubectl apply -f examples/order-processor-infra.yaml
 
-# Check status
-kubectl get messageprocessors
+# Check infrastructure status
+kubectl get messageprocessorinfra
 kubectl get managed
+
+# Step 2: Once infrastructure is ready, deploy application
+kubectl apply -f examples/order-processor-app.yaml
+
+# Check application status
+kubectl get messageprocessorapp
+kubectl get deployments
 ```
 
 ### 3. Deploy Multiple Services
 
 ```bash
-# Deploy all example services at once
-kubectl apply -f examples/
+# Deploy infrastructure for all services
+kubectl apply -f examples/*-infra.yaml
 
-# View all services
-kubectl get messageprocessors
+# Wait for infrastructure to be ready
+kubectl wait --for=condition=ready messageprocessorinfra --all --timeout=300s
+
+# Deploy applications
+kubectl apply -f examples/*-app.yaml
+
+# View all resources
+kubectl get messageprocessorinfra
+kubectl get messageprocessorapp
 ```
 
 ## What Gets Created
@@ -113,27 +135,58 @@ Each service deployment creates:
 
 ## Configuration Options
 
-Services are configured through simple parameters:
+### Infrastructure Configuration
 
 ```yaml
-apiVersion: demo.crossplane.io/v1alpha1
-kind: MessageProcessor
+apiVersion: demo.io/v1alpha1
+kind: MessageProcessorInfra
 metadata:
-  name: order-processor
+  name: order-processor-infra
 spec:
   parameters:
     serviceName: order-processor
-    processingType: order        # order, payment, inventory, notification
     region: us-east-1
-    replicas: 3
-    resources:
-      cpu: "500m"
-      memory: "1Gi"
     queueConfig:
-      messageRetentionPeriod: 604800  # 7 days
-      visibilityTimeout: 120
-      enableDLQ: true
-      maxReceiveCount: 5
+      visibilityTimeout: 30
+      messageRetentionPeriod: 345600  # 4 days
+      receiveWaitTime: 10
+      maxReceiveCount: 3
+    ecrConfig:
+      imageMutability: MUTABLE
+      scanOnPush: true
+      lifecyclePolicyMaxImages: 10
+    tags:
+      environment: demo
+      service-type: order-processing
+```
+
+### Application Configuration
+
+```yaml
+apiVersion: demo.io/v1alpha1
+kind: MessageProcessorApp
+metadata:
+  name: order-processor-app
+spec:
+  parameters:
+    serviceName: order-processor
+    infrastructureRef: order-processor-infra  # References infrastructure
+    namespace: default
+    deployment:
+      image: "latest"
+      replicas: 2
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+        limits:
+          cpu: "500m"
+          memory: "512Mi"
+    appConfig:
+      processingType: "order"
+      logLevel: "INFO"
+      batchSize: 10
+      pollingInterval: 5
 ```
 
 ## Key Features
@@ -157,17 +210,24 @@ This demo uses Crossplane's pipeline mode with composition functions:
 ## Monitoring Your Services
 
 ```bash
-# View service status
-kubectl get messageprocessors
+# View infrastructure status
+kubectl get messageprocessorinfra
+kubectl describe messageprocessorinfra order-processor-infra
 
-# View all created resources
+# View application status
+kubectl get messageprocessorapp
+kubectl describe messageprocessorapp order-processor-app
+
+# View all created AWS resources
 kubectl get managed
 
-# Check composition pipeline
-kubectl describe composition xmessageprocessors.aws.demo.crossplane.io
+# Check composition pipelines
+kubectl describe composition xmessageprocessorinfras.aws.demo.io
+kubectl describe composition xmessageprocessorapps.kubernetes.demo.io
 
-# View specific service details
-kubectl describe messageprocessor order-processor
+# View Kubernetes resources
+kubectl get deployments
+kubectl get pods -l app=order-processor
 
 # Check events for troubleshooting
 kubectl get events --sort-by='.lastTimestamp'
@@ -187,34 +247,49 @@ After the ECR repository is created by Crossplane:
 To remove a service and all its resources:
 
 ```bash
-# Delete a specific service
-kubectl delete messageprocessor order-processor
+# Delete application first
+kubectl delete messageprocessorapp order-processor-app
+
+# Then delete infrastructure
+kubectl delete messageprocessorinfra order-processor-infra
 
 # Delete all services
-kubectl delete messageprocessors --all
+kubectl delete messageprocessorapp --all
+kubectl delete messageprocessorinfra --all
 ```
+
+**Note**: Always delete applications before infrastructure to avoid orphaned resources.
 
 ## Benefits Demonstrated
 
 - **87% less configuration**: 20 lines of YAML instead of 200+
+- **Separation of Concerns**: Infrastructure and application lifecycle managed independently
 - **Consistency**: All services follow the same patterns
 - **Security**: Standardized IAM roles and policies
 - **Maintainability**: Update the pattern once, applies everywhere
 - **Self-Service**: Developers don't need deep AWS knowledge
+- **Cost Efficiency**: Infrastructure persists across application updates
+- **GitOps Ready**: Perfect for ArgoCD/Flux workflows
 
 ## Project Structure
 
 ```
 crossplane-demo/
-├── service-template/       # Generic Python SQS processor
+├── service-template/                  # Generic Python SQS processor
 ├── compositions/          
-│   ├── definition.yaml    # XRD defining the API
-│   ├── composition.yaml   # Pipeline composition
-│   ├── functions.yaml     # Composition functions
-│   └── provider-config/   # AWS providers and configs
-├── examples/              # Example service deployments
-├── scripts/               # Setup and utility scripts
-└── docs/                  # Additional documentation
+│   ├── infrastructure-definition.yaml # Infrastructure XRD
+│   ├── infrastructure-composition.yaml# Infrastructure composition
+│   ├── application-definition.yaml    # Application XRD
+│   ├── application-composition.yaml   # Application composition
+│   ├── functions.yaml                 # Composition functions
+│   └── provider-config/               # AWS providers and configs
+├── examples/                          # Example service deployments
+│   ├── order-processor-infra.yaml    # Order service infrastructure
+│   ├── order-processor-app.yaml      # Order service application
+│   ├── payment-processor-infra.yaml  # Payment service infrastructure
+│   └── payment-processor-app.yaml    # Payment service application
+├── scripts/                           # Setup and utility scripts
+└── docs/                              # Additional documentation
 ```
 
 ## Important Notes

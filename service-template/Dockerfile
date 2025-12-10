@@ -7,7 +7,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application
-COPY app.py .
+COPY app.py healthcheck.py ./
 
 # Create non-root user
 RUN useradd -m -u 1000 processor && \
@@ -15,8 +15,8 @@ RUN useradd -m -u 1000 processor && \
 
 USER processor
 
-# Health check
+# Health check using our script
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD python -c "import sys; sys.exit(0)"
+    CMD python healthcheck.py
 
 ENTRYPOINT ["python", "-u", "app.py"]

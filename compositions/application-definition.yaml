@@ -1,0 +1,153 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: CompositeResourceDefinition
+metadata:
+  name: xmessageprocessorapps.demo.io
+spec:
+  group: demo.io
+  names:
+    kind: XMessageProcessorApp
+    plural: xmessageprocessorapps
+    categories:
+      - crossplane
+      - application
+  claimNames:
+    kind: MessageProcessorApp
+    plural: messageprocessorapps
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              parameters:
+                type: object
+                properties:
+                  serviceName:
+                    type: string
+                    description: "Name of the service (must match infrastructure)"
+                  infrastructureRef:
+                    type: string
+                    description: "Reference to the MessageProcessorInfra resource"
+                  queueUrl:
+                    type: string
+                    description: "SQS Queue URL (optional - will be auto-discovered if not provided)"
+                  namespace:
+                    type: string
+                    description: "Kubernetes namespace for deployment"
+                    default: "default"
+                  deployment:
+                    type: object
+                    properties:
+                      image:
+                        type: string
+                        description: "Container image (full URI or tag)"
+                        default: "latest"
+                      replicas:
+                        type: integer
+                        description: "Number of replicas"
+                        default: 1
+                      resources:
+                        type: object
+                        properties:
+                          requests:
+                            type: object
+                            properties:
+                              cpu:
+                                type: string
+                                default: "100m"
+                              memory:
+                                type: string
+                                default: "128Mi"
+                          limits:
+                            type: object
+                            properties:
+                              cpu:
+                                type: string
+                                default: "500m"
+                              memory:
+                                type: string
+                                default: "512Mi"
+                      healthCheck:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                            default: true
+                          path:
+                            type: string
+                            default: "/health"
+                          port:
+                            type: integer
+                            default: 8080
+                          initialDelaySeconds:
+                            type: integer
+                            default: 30
+                          periodSeconds:
+                            type: integer
+                            default: 10
+                    default: {}
+                  appConfig:
+                    type: object
+                    properties:
+                      processingType:
+                        type: string
+                        description: "Type of processing (order, payment, inventory, notification)"
+                        default: "order"
+                      logLevel:
+                        type: string
+                        description: "Logging level"
+                        default: "INFO"
+                      batchSize:
+                        type: integer
+                        description: "Number of messages to process in batch"
+                        default: 10
+                      pollingInterval:
+                        type: integer
+                        description: "Polling interval in seconds"
+                        default: 5
+                      customEnv:
+                        type: array
+                        description: "Additional environment variables"
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            value:
+                              type: string
+                    default: {}
+                required:
+                  - serviceName
+                  - infrastructureRef
+            required:
+              - parameters
+          status:
+            type: object
+            properties:
+              ready:
+                type: boolean
+                description: "Whether the application is ready"
+              deploymentStatus:
+                type: object
+                properties:
+                  availableReplicas:
+                    type: integer
+                  updatedReplicas:
+                    type: integer
+                  readyReplicas:
+                    type: integer
+              infrastructureOutputs:
+                type: object
+                description: "Referenced infrastructure outputs"
+                properties:
+                  queueUrl:
+                    type: string
+                  ecrRepositoryUri:
+                    type: string
+                  iamRoleArn:
+                    type: string

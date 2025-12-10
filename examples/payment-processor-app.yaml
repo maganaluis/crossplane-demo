@@ -1,0 +1,26 @@
+apiVersion: demo.io/v1alpha1
+kind: MessageProcessorApp
+metadata:
+  name: payment-processor-app
+spec:
+  parameters:
+    serviceName: payment-processor
+    infrastructureRef: payment-processor-infra
+    namespace: default
+    deployment:
+      image: "861565817324.dkr.ecr.us-east-2.amazonaws.com/payment-processor-repo:latest"
+      replicas: 3  # More replicas for payment processing
+      resources:
+        requests:
+          cpu: "200m"
+          memory: "256Mi"
+        limits:
+          cpu: "1000m"
+          memory: "1Gi"
+      healthCheck:
+        enabled: true
+    appConfig:
+      processingType: "payment"
+      logLevel: "DEBUG"  # More verbose for payment debugging
+      batchSize: 5  # Smaller batches for payment safety
+      pollingInterval: 2  # More frequent polling
